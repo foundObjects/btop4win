@@ -22,6 +22,7 @@ tab-size = 4
 #include <ranges>
 #include <atomic>
 #include <fstream>
+#include <sstream>
 #include <string_view>
 
 #include <btop_config.hpp>
@@ -179,7 +180,7 @@ namespace Config {
 
 		{"show_battery", 		"#* Show battery stats in top right if battery is present."},
 
-		{"log_level", 			"#* Set loglevel for \"btop.log\" levels are: \"ERROR\" \"WARNING\" \"INFO\" \"DEBUG\".\n"
+		{"log_level", 			"#* Set loglevel for \"btop4win.log\" (\"btop.log\" in portable mode) levels are: \"ERROR\" \"WARNING\" \"INFO\" \"DEBUG\".\n"
 								"#* The level set includes all lower levels, i.e. \"DEBUG\" will show all logging info."}
 	};
 
@@ -528,14 +529,20 @@ namespace Config {
 			write_new = true;
 			return;
 		}
-		std::ifstream cread(conf_file);
-		if (cread.good()) {
+		// Finish reading before applying any settings so an I/O failure leaves the defaults intact.
+		std::ifstream input(conf_file);
+		std::stringstream cread;
+		for (string line; getline(input, line);) {
+			cread << line;
+			if (not input.eof()) cread << '\n';
+		}
+		if (input.eof() and not input.bad() and cread) {
 			vector<string> valid_names;
 			for (auto &n : descriptions)
 				valid_names.push_back(n[0]);
 			if (string v_string; cread.peek() != '#' or (getline(cread, v_string, '\n') and not s_contains(v_string, Global::Version)))
 				write_new = true;
-			while (not cread.eof()) {
+			while (cread) {
 				cread >> std::ws;
 				if (cread.peek() == '#') {
 					cread.ignore(SSmax, '\n');
@@ -585,13 +592,14 @@ namespace Config {
 
 			if (not load_warnings.empty()) write_new = true;
 		}
+		else throw std::runtime_error("Cannot read the configuration file: " + utf8_name(conf_file));
 	}
 
-	void write() {
-		if (conf_file.empty() or not write_new) return;
+	bool write() {
+		if (conf_file.empty() or not write_new) return true;
 		Logger::debug("Writing new config file");
 		std::ofstream cwrite(conf_file, std::ios::trunc);
-		if (cwrite.good()) {
+		if (cwrite) {
 			cwrite << "#? Config file for btop4win v. " << Global::Version;
 			for (auto [name, description] : descriptions) {
 				cwrite 	<< "\n\n" << (description.empty() ? "" : description + "\n")
@@ -603,6 +611,8 @@ namespace Config {
 				else if (bools.contains(name))
 					cwrite << (bools.at(name) ? "True" : "False");
 			}
+			cwrite.close();
 		}
+		return cwrite.good();
 	}
 }

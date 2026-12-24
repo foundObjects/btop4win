@@ -38,9 +38,9 @@ Any bug that can be solved by just reading the [prerequisites](https://github.co
 
 **Additional context**
 
-contents of `btop.log`
+Include the contents of `%USERPROFILE%\.config\btop\btop4win.log`. If you use `--portable`, look for `btop.log` beside the resolved executable.
 
-(try running btop with `--debug` flag if btop.log is empty)
+If the log is empty, try running btop with `--debug`.
 
 **Debug log**
 

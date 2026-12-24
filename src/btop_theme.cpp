@@ -382,11 +382,6 @@ namespace Theme {
 			}
 		}
 
-		string utf8_name(const fs::path& path) {
-			const auto bytes = path.u8string();
-			return string(bytes.begin(), bytes.end());
-		}
-
 		bool same_name(const fs::path& lhs, const fs::path& rhs) {
 			return CompareStringOrdinal(lhs.c_str(), -1, rhs.c_str(), -1, TRUE) == CSTR_EQUAL;
 		}

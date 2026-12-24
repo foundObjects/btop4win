@@ -186,6 +186,11 @@ namespace Tools {
 namespace Tools {
 	constexpr auto SSmax = std::numeric_limits<std::streamsize>::max();
 
+	inline string utf8_name(const std::filesystem::path& path) {
+		const auto bytes = path.u8string();
+		return string(bytes.begin(), bytes.end());
+	}
+
 	size_t wide_ulen(const string& str);
 	size_t wide_ulen(const std::wstring& w_str);
 

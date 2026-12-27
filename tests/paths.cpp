@@ -148,6 +148,42 @@ static void check_migration(const fs::path& alias, const fs::path& package, cons
 	assert(fs::is_regular_file(Config::conf_file));
 }
 
+static void check_scoop(const fs::path& scoop, const fs::path& user) {
+	const auto app = scoop / "apps" / "btop" / "current";
+	const auto exe = app / "btop.exe";
+	const auto persist = scoop / "persist" / "btop";
+	const auto source = persist / "btop.conf";
+	const auto target = user / "btop4win.conf";
+	const string settings = "#? Config file for btop4win v. test\ncolor_theme = \"Custom\"\n";
+	std::ofstream(source) << settings;
+	std::ofstream(persist / "themes" / "Custom.theme") << "theme[main_fg]=\"#123456\"";
+
+	// Migrate once, then save independently of Scoop's hard link.
+	Paths::setup(exe, user, false);
+	assert(Config::conf_file == target and read_file(target) == settings);
+	assert(not fs::equivalent(target, source));
+	assert(Theme::directories.size() == 2 and fs::equivalent(Theme::directories.back(), persist / "themes"));
+	vector<string> warnings;
+	Config::load(Config::conf_file, warnings);
+	Theme::updateThemes();
+	Theme::setTheme();
+	assert(warnings.empty() and Theme::currentTheme() == "Custom" and Theme::dec("main_fg")[0] == 18);
+	Config::set("update_ms", 1500);
+	assert(Config::write() and read_file(source) == settings);
+	Paths::setup(exe, user, false);
+	const auto saved = read_file(target);
+	assert(saved.contains("update_ms = 1500"));
+
+	// Portable saves must update the persisted file without breaking the hard link.
+	Paths::setup(exe, {}, true);
+	assert(fs::equivalent(Config::conf_file, source));
+	assert(Theme::directories.size() == 1 and fs::equivalent(Theme::directories.front(), persist / "themes"));
+	Config::load(Config::conf_file, warnings);
+	Config::set("update_ms", 2500);
+	assert(Config::write() and fs::equivalent(app / "btop.conf", source));
+	assert(read_file(source).contains("update_ms = 2500") and read_file(target) == saved);
+}
+
 int main() {
 	const auto root = fs::current_path();
 	const auto user = root / L"Test \u03a9" / ".config" / "btop";
@@ -159,6 +195,7 @@ int main() {
 
 	check_config_errors(alias, package);
 	check_migration(alias, package, user);
+	check_scoop(root / "Scoop", user / "scoop");
 	Paths::setup(alias, user, false);
 	assert(Config::conf_file == user / "btop4win.conf" and Logger::logfile == user / "btop4win.log");
 	assert(fs::is_directory(user / "themes"));

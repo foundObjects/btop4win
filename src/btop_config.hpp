@@ -108,8 +108,8 @@ namespace Config {
 	//* Load the config file from disk
 	void load(const std::filesystem::path& conf_file, vector<string>& load_warnings);
 
-	//* Write the config file to disk
-	void write();
+	//* Return false only when an attempted save fails.
+	bool write();
 }
 
 

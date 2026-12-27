@@ -705,10 +705,10 @@ namespace Logger {
 		atomic_lock lck(busy, true);
 		std::error_code ec;
 		try {
-			if (fs::exists(logfile) and fs::file_size(logfile, ec) > 1024 << 10 and not ec) {
+			if (fs::exists(logfile, ec) and fs::file_size(logfile, ec) > 1024 << 10 and not ec) {
 				auto old_log = logfile;
 				old_log += ".1";
-				if (fs::exists(old_log)) fs::remove(old_log, ec);
+				if (fs::exists(old_log, ec)) fs::remove(old_log, ec);
 				if (not ec) fs::rename(logfile, old_log, ec);
 			}
 			if (not ec) {

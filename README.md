@@ -247,14 +247,43 @@ Also needs a UTF8 locale and a font that covers:
 
     * 4. Build solution. Copy the repository's `themes` directory beside the built executable to include bundled themes.
 
-Run `.\tests\paths.ps1` in an x64 Visual Studio Developer PowerShell with permission to create symbolic links. It tests a simulated installation and personal themes under `build\`.
+Run `.\tests\paths.ps1` in an x64 Visual Studio Developer PowerShell with permission to create symbolic links. It tests personal themes, command links and Scoop persistence under `build\` without requiring Scoop.
 
 ## Configurability
 
 All options changeable from within UI.
-Config and log files stay beside the command you launched. For a WinGet link, this is the link directory.
 
-#### btop.conf: (auto generated if not found)
+By default, installations share `%USERPROFILE%\.config\btop\btop4win.conf` and `btop4win.log`. The Windows-specific names allow you to share themes with Unix btop without rewriting its settings or log.
+
+When the new config is missing, btop4win copies the first available settings file in this order.
+
+1. `%USERPROFILE%\.config\btop\btop.conf` if its first line identifies btop4win.
+2. `btop.conf` beside the command you launched, including a WinGet link.
+3. `btop.conf` beside the resolved executable.
+
+The source stays in place. If there is no existing file, btop4win starts with defaults. If several installations have different settings, **choose the source before the first launch**. For example, to use settings saved beside a per-user WinGet link, run
+
+```powershell
+btop --import-config "$env:LOCALAPPDATA\Microsoft\WinGet\Links\btop.conf"
+```
+
+This command copies the file, refuses to replace an existing user config and exits. It returns an error if the import fails. Automatic migration only sees the link directory when launched through that link.
+
+Scoop's `btop` and `btop-lhm` packages put a hard link to the persisted `btop.conf` and a junction to the persisted `themes` directory beside the executable. In-place upgrades use the search order above. After migration, settings changes go to your profile's `btop4win.conf`.
+
+btop4win does not search other Scoop installations. To import settings from one, run the new build from its own directory before its first normal launch. For Scoop's default per-user location, use
+
+```powershell
+.\btop4win.exe --import-config "$HOME\scoop\persist\btop\btop.conf"
+```
+
+For `btop-lhm`, use `persist\btop-lhm\btop.conf` under your Scoop root. `--import-config` copies settings only. Copy any custom `.theme` files you want to keep from the `themes` directory beside that file to `%USERPROFILE%\.config\btop\themes`.
+
+Use `btop --portable` on each launch to keep `btop.conf`, `btop.log` and `themes` beside the resolved executable. This mode skips the user profile, link-local themes and migration. With the Scoop packages above, portable saves update the persisted `btop.conf` directly. The log stays in the version directory. For custom Scoop packages, check which paths the manifest persists across upgrades.
+
+If btop4win cannot set up, migrate or read its configuration, it warns you and runs with defaults without saving changes for that session. Unlock the file or fix the directory and restart to retry. If a save fails on exit, btop4win reports the file path after restoring the terminal and exits with status 1.
+
+#### Example configuration
 
 ```bash
 #? Config file for btop4win v. 1.0.0
@@ -450,7 +479,7 @@ net_iface = ""
 #* Show battery stats in top right if battery is present.
 show_battery = True
 
-#* Set loglevel for "btop.log" levels are: "ERROR" "WARNING" "INFO" "DEBUG".
+#* Set loglevel for "btop4win.log" ("btop.log" in portable mode) levels are: "ERROR" "WARNING" "INFO" "DEBUG".
 #* The level set includes all lower levels, i.e. "DEBUG" will show all logging info.
 log_level = "WARNING"
 ```

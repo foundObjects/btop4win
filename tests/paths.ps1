@@ -4,6 +4,16 @@ $repo = Split-Path $PSScriptRoot
 $root = Join-Path $repo "build\paths-$([guid]::NewGuid())"
 New-Item -ItemType Directory -Path "$root\Package\themes","$root\Links\themes" | Out-Null
 Copy-Item -LiteralPath "$repo\themes" -Destination "$root\Bundled" -Recurse
+
+# Scoop launches the versioned executable through current and links in persisted files.
+$app = "$root\Scoop\apps\btop"
+$persist = "$root\Scoop\persist\btop"
+New-Item -ItemType Directory -Path "$app\1.0.5","$persist\themes" | Out-Null
+New-Item -ItemType File -Path "$app\1.0.5\btop.exe","$persist\btop.conf" | Out-Null
+New-Item -ItemType HardLink -Path "$app\1.0.5\btop.conf" -Target "$persist\btop.conf" | Out-Null
+New-Item -ItemType Junction -Path "$app\1.0.5\themes" -Target "$persist\themes" | Out-Null
+New-Item -ItemType Junction -Path "$app\current" -Target "$app\1.0.5" | Out-Null
+
 Push-Location $root
 try {
     $sources = 'paths','theme','tools','config' | ForEach-Object { "$repo\src\btop_$_.cpp" }

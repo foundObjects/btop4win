@@ -1,4 +1,6 @@
 #include <memory>
+#include <fstream>
+#include <iostream>
 
 #include <btop_paths.hpp>
 #include <btop_tools.hpp>
@@ -31,21 +33,79 @@ namespace Paths {
 		return fs::path(profile.get()) / ".config" / "btop";
 	}
 
-	void setup(const fs::path& executable, const fs::path& user_dir) {
+	static void create_user_directory(const fs::path& user_dir) {
+		if (user_dir.empty()) throw std::runtime_error("Cannot find the Windows profile");
+		fs::create_directories(user_dir);
+	}
+
+	// Only the earlier Windows layout used this header. Never adopt a shared Unix btop.conf.
+	static bool windows_config(const fs::path& file) {
+		std::ifstream input(file);
+		std::string header;
+		// An unreadable file may be the preferred source. Retry migration on the next launch.
+		if (not input or (not std::getline(input, header) and not input.eof()))
+			throw std::runtime_error("Cannot read previous configuration: " + Tools::utf8_name(file));
+		return header.starts_with("#? Config file for btop4win v.");
+	}
+
+	static bool copy_config(const fs::path& source, const fs::path& target) {
+		if (not fs::copy_file(source, target, fs::copy_options::skip_existing)) return false;
+		// Windows preserves the source's read-only attribute. Only change a newly created copy.
+		fs::permissions(target, fs::perms::owner_write, fs::perm_options::add);
+		return true;
+	}
+
+	void import_config(const fs::path& source, const fs::path& user_dir) {
+		if (not fs::is_regular_file(source)) throw std::runtime_error("Expected a configuration file");
+		create_user_directory(user_dir);
+		if (not copy_config(source, user_dir / "btop4win.conf"))
+			throw std::runtime_error("User configuration already exists");
+	}
+
+	void setup(const fs::path& executable, const fs::path& user_dir, bool portable) {
 		const auto launch_dir = executable.parent_path();
 		std::error_code ec;
-		const auto app_dir = fs::canonical(executable, ec).parent_path();
+		auto app_dir = fs::canonical(executable, ec).parent_path();
+		if (ec) {
+			if (portable) throw fs::filesystem_error("Cannot resolve executable", executable, ec);
+			app_dir = launch_dir;
+		}
+		if (portable) {
+			Config::conf_dir = app_dir;
+			Config::conf_file = app_dir / "btop.conf";
+			Logger::logfile = app_dir / "btop.log";
+			Theme::directories = { app_dir / "themes" };
+			return;
+		}
 
-		// Keep the original config and log locations even when launched through a link.
-		Config::conf_dir = launch_dir;
-		Config::conf_file = launch_dir / "btop.conf";
-		Logger::logfile = launch_dir / "btop.log";
-
-		// Preserve themes installed beside a command link before looking for bundled themes.
-		Theme::directories.clear();
-		if (not user_dir.empty()) Theme::directories.push_back(user_dir / "themes");
-		Theme::directories.push_back(launch_dir / "themes");
-		if (not app_dir.empty() and not fs::equivalent(launch_dir, app_dir, ec))
+		// Keep link-local and bundled themes available even if profile setup fails.
+		Theme::directories = { launch_dir / "themes" };
+		if (not fs::equivalent(launch_dir, app_dir, ec))
 			Theme::directories.push_back(app_dir / "themes");
+
+		create_user_directory(user_dir);
+		Logger::logfile = user_dir / "btop4win.log";
+		Theme::directories.insert(Theme::directories.begin(), user_dir / "themes");
+		fs::create_directory(user_dir / "themes", ec);
+		if (ec) std::cerr << "Cannot create personal theme directory: " << ec.message() << std::endl;
+
+		Config::conf_dir = user_dir;
+		Config::conf_file = user_dir / "btop4win.conf";
+		if (not fs::exists(Config::conf_file)) {
+			const auto previous = user_dir / "btop.conf";
+			const bool has_previous = fs::is_regular_file(previous);
+			if (has_previous and windows_config(previous))
+				copy_config(previous, Config::conf_file);
+			else {
+				for (const auto& dir : { launch_dir, app_dir }) {
+					const auto legacy = dir / "btop.conf";
+					// A link or executable can itself live in the shared profile directory.
+					if (fs::is_regular_file(legacy) and not (has_previous and fs::equivalent(legacy, previous))) {
+						copy_config(legacy, Config::conf_file);
+						break;
+					}
+				}
+			}
+		}
 	}
 }

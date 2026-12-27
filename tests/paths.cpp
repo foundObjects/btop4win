@@ -63,14 +63,25 @@ int main() {
 	check_color(R"(C:\old\my.blue.theme)", 17);
 	assert(Theme::currentTheme() == "My.Blue");
 	check_color("My.Blue.theme", 68);
+	std::ofstream(personal) << "theme[main_fg]=#112233 \t \n";
+	check_color("My.Blue", 17);
+	std::ofstream(personal) << "theme[main_fg]=17 34 51\t ";
+	check_color("My.Blue", 17);
 	std::ofstream(personal) << "theme[main_fg]=\"bad bad bad\"";
 	check_color("My.Blue", 34);
 	fs::remove(legacy);
 	check_color("My.Blue", 51);
-	std::ofstream(personal) << "theme[main_fg]=\"999999999999 0 0\"";
-	check_color("My.Blue", 51);
-	std::ofstream(personal) << "theme[main_fg]=\"#invalid\"";
-	check_color("My.Blue", 51);
+	Theme::updateThemes();
+	Logger::set("WARNING");
+	for (const string value : { "#invalid", "#112233 ", "1 2", "256 0 0", "999999999999 0 0" }) {
+		std::ofstream(personal) << "theme[main_fg]=\"" << value << "\"";
+		check_color("My.Blue", 51);
+		const auto log = Tools::readfile(Logger::logfile);
+		assert(log.contains("My.Blue.THEME: invalid theme[main_fg] = \"" + value + "\""));
+		assert(log.contains("WARNING:") and log.find("WARNING:") == log.rfind("WARNING:"));
+		fs::remove(Logger::logfile);
+	}
+	Logger::set("DISABLED");
 	fs::remove(personal);
 	Theme::updateThemes();
 	check_color("my.blue", 51);

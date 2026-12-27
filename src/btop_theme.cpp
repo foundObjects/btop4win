@@ -221,7 +221,7 @@ namespace Theme {
 		}
 
 		//* Generate colors and rgb decimal vectors for the theme
-		bool generateColors(const unordered_flat_map<string, string>& source) {
+		bool generateColors(const unordered_flat_map<string, string>& source, const string& filename = "Default") {
 			string depth;
 			const bool& t_to_256 = Config::getB("lowcolor");
 			colors.clear(); rgbs.clear();
@@ -232,31 +232,36 @@ namespace Theme {
 						continue;
 				}
 				depth = (name.ends_with("bg") and name != "meter_bg") ? "bg" : "fg";
-				if (source.contains(name)) {
-					if (name == "main_bg" and source.at(name).empty()) {
+				if (const auto it = source.find(name); it != source.end()) {
+					const auto& value = it->second;
+					const auto invalid_color = [&] {
+						Logger::warning("Cannot load theme " + filename + ": invalid theme[" + name + "] = \"" + value + "\"");
+						return false;
+					};
+					if (name == "main_bg" and value.empty()) {
 						colors[name] = "\x1b[49m";
 						rgbs[name] = {-1, -1, -1};
 						continue;
 					}
-					else if (source.at(name).empty() and (name.ends_with("_mid") or name.ends_with("_end"))) {
+					else if (value.empty() and (name.ends_with("_mid") or name.ends_with("_end"))) {
 						colors[name] = "";
 						rgbs[name] = {-1, -1, -1};
 						continue;
 					}
-					else if (source.at(name).starts_with('#')) {
-						rgbs[name] = hex_to_dec(source.at(name));
-						if (rgbs[name][0] < 0) return false;
-						colors[name] = hex_to_color(source.at(name), t_to_256, depth);
+					else if (value.starts_with('#')) {
+						rgbs[name] = hex_to_dec(value);
+						if (rgbs[name][0] < 0) return invalid_color();
+						colors[name] = hex_to_color(value, t_to_256, depth);
 					}
-					else if (not source.at(name).empty()) {
-						const auto parts = ssplit(source.at(name));
-						if (parts.size() != 3) return false;
+					else if (not value.empty()) {
+						const auto parts = ssplit(value);
+						if (parts.size() != 3) return invalid_color();
 						auto& rgb = rgbs[name];
 						for (size_t i = 0; i < parts.size(); ++i) {
 							const auto& part = parts[i];
 							const auto end = part.data() + part.size();
 							const auto [ptr, ec] = std::from_chars(part.data(), end, rgb[i]);
-							if (ec != std::errc{} or ptr != end or rgb[i] < 0 or rgb[i] > 255) return false;
+							if (ec != std::errc{} or ptr != end or rgb[i] < 0 or rgb[i] > 255) return invalid_color();
 						}
 						colors[name] = dec_to_color(rgb[0], rgb[1], rgb[2], t_to_256, depth);
 					}
@@ -394,10 +399,11 @@ namespace Theme {
 		//* Load a .theme file from disk
 		bool loadFile(const fs::path& filepath) {
 			unordered_flat_map<string, string> theme_out;
+			const auto filename = utf8_name(filepath);
 
 			std::ifstream themefile(filepath);
 			if (themefile.good()) {
-				Logger::debug("Loading theme file: " + utf8_name(filepath));
+				Logger::debug("Loading theme file: " + filename);
 				while (themefile) {
 					themefile.ignore(SSmax, '[');
 					if (themefile.eof()) break;
@@ -413,12 +419,16 @@ namespace Theme {
 						themefile.ignore(1);
 						getline(themefile, value, '"');
 					}
-					else getline(themefile, value, '\n');
+					else {
+						getline(themefile, value, '\n');
+						value = rtrim2(value);
+					}
 
 					theme_out[name] = value;
 				}
-				return not themefile.bad() and not theme_out.empty() and generateColors(theme_out);
+				if (not themefile.bad() and not theme_out.empty()) return generateColors(theme_out, filename);
 			}
+			Logger::warning("Cannot load theme: " + filename);
 			return false;
 		}
 	}
@@ -478,7 +488,6 @@ namespace Theme {
 						loaded = true;
 						break;
 					}
-					Logger::warning("Cannot load theme: " + utf8_name(path));
 				}
 			}
 			if (not loaded) generateColors(Default_theme);
